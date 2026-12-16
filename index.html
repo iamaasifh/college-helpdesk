@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>College Helpdesk</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: #eef2f7;
+      font-family: Arial, Helvetica, sans-serif;
+      padding: 16px;
+    }
+    .card {
+      width: 100%;
+      max-width: 560px;
+      background: #fff;
+      border-radius: 16px;
+      padding: 24px;
+      box-shadow: 0 8px 30px rgba(0, 0, 0, 0.08);
+    }
+    h1 { text-align: center; margin: 8px 0 4px; font-size: 26px; }
+    .sub { text-align: center; color: #555; margin: 0 0 16px; }
+    #chat {
+      height: 420px;
+      overflow-y: auto;
+      border: 1px solid #d5dce5;
+      border-radius: 10px;
+      padding: 12px;
+      background: #fafbfc;
+      font-size: 15px;
+      line-height: 1.45;
+    }
+    .msg { margin-bottom: 12px; white-space: pre-wrap; }
+    .msg b { color: #111; }
+    .row { display: flex; gap: 8px; margin-top: 12px; }
+    #question {
+      flex: 1;
+      padding: 12px;
+      font-size: 15px;
+      border: 1px solid #c9d2dd;
+      border-radius: 8px;
+    }
+    #send {
+      padding: 12px 20px;
+      font-size: 15px;
+      border: 0;
+      border-radius: 8px;
+      background: #1a73e8;
+      color: #fff;
+      cursor: pointer;
+    }
+    #send:disabled { background: #9bb8e6; cursor: wait; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>&#127891; College Helpdesk</h1>
+    <p class="sub">Ask us anything about your college!</p>
+    <div id="chat"></div>
+    <div class="row">
+      <input id="question" type="text" placeholder="Type your question..." autocomplete="off" />
+      <button id="send">Send</button>
+    </div>
+  </div>
+
+  <script>
+    // ============================================================
+    // FIELD 1 of 3: Your API key (from Google AI Studio)
+    // ============================================================
+    const API_KEY = "AQ.Ab8RN6JYsyZflqoeFRQ4MK8o5JAOaEJ9X9uI3-ZnDjXVMX6VFw";
+    const MODEL = "gemini-3.5-flash-lite"; // current free model, changed Dec 2026
+
+    // ============================================================
+    // FIELD 2 of 3: Your college name (shows on the page title)
+    // Change the text between the quotes.
+    // ============================================================
+    const COLLEGE_NAME = "Inspire Academy";
+
+    // ============================================================
+    // FIELD 3 of 3: Your college details (answers come ONLY from here)
+    // Write one fact per line. Keep it simple.
+    // Replace ALL the example lines below with your own college info.
+    // ============================================================
+    const COLLEGE_INFO = `
+    College name: Inspire Academy
+Address: MG Road, Pune
+Phone: 020-12345678
+Office timing: 10 AM to 4 PM, Monday to Saturday
+Courses: B.Com, BBA, BCA
+B.Com fee: Rs 15,000 per year
+Admission last date: 10 July
+Exam form last date: 20 December
+    `;
+
+    // This line puts the college name on the page. Do not change it.
+    document.title = COLLEGE_NAME + " Helpdesk";
+    document.querySelector("h1").textContent = "\uD83C\uDF93 " + COLLEGE_NAME + " Helpdesk";
+
+    const chat = document.getElementById("chat");
+    const input = document.getElementById("question");
+    const send = document.getElementById("send");
+
+    function addMsg(who, text) {
+      const div = document.createElement("div");
+      div.className = "msg";
+      div.innerHTML = "<b>" + who + ":</b> ";
+      const span = document.createElement("span");
+      span.textContent = text;
+      div.appendChild(span);
+      chat.appendChild(div);
+      chat.scrollTop = chat.scrollHeight;
+    }
+
+    async function askGemini(question) {
+      const url = "https://generativelanguage.googleapis.com/v1beta/models/"
+        + MODEL + ":generateContent?key=" + encodeURIComponent(API_KEY);
+
+      const body = {
+        systemInstruction: {
+          parts: [{
+            text: "You are a college helpdesk assistant. Answer ONLY from the COLLEGE INFO below. " +
+                  "If the answer is not there, say: I do not have this information. Please contact the college office. " +
+                  "Keep answers to 2-3 simple lines.\n\nCOLLEGE INFO:\n" + COLLEGE_INFO
+          }]
+        },
+        contents: [{ role: "user", parts: [{ text: question }] }]
+      };
+
+      const res = await fetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body)
+      });
+
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error((data.error && data.error.message) || ("HTTP " + res.status));
+      }
+      const text = data.candidates
+        && data.candidates[0]
+        && data.candidates[0].content
+        && data.candidates[0].content.parts
+        && data.candidates[0].content.parts.map(p => p.text || "").join("");
+      return text || "No answer received.";
+    }
+
+    async function onSend() {
+      const q = input.value.trim();
+      if (!q) return;
+      addMsg("You", q);
+      input.value = "";
+      send.disabled = true;
+      addMsg("Bot", "Thinking...");
+      const last = chat.lastElementChild;
+      try {
+        const answer = await askGemini(q);
+        last.lastElementChild.textContent = answer;
+      } catch (err) {
+        last.lastElementChild.textContent = "Error: " + err.message;
+      }
+      send.disabled = false;
+      input.focus();
+    }
+
+    send.addEventListener("click", onSend);
+    input.addEventListener("keydown", function (e) {
+      if (e.key === "Enter") onSend();
+    });
+
+    addMsg("Bot", "Hello! Ask me about admission, fees, exam dates, or timings.");
+  </script>
+</body>
+</html>
